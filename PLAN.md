@@ -1,8 +1,8 @@
 # Acumatica MCP Server — Architecture & Development Plan
 
 > **Purpose**: Read-only MCP server exposing Acumatica data to Claude (and other LLMs) for analytics.
-> **Status**: Planning phase — ready to begin Phase 1
-> **Last updated**: 2026-02-24
+> **Status**: Phase 2 in progress
+> **Last updated**: 2026-03-16
 
 ---
 
@@ -164,18 +164,23 @@ acu-mcp/
 ├── src/
 │   ├── index.ts              # MCP server entry point, tool registration
 │   ├── client/
-│   │   └── acumatica.ts      # HTTP client: auth, session, GET entity, GET GI
-│   ├── tools/
-│   │   ├── index.ts          # Aggregates and exports all tools
-│   │   ├── sales-orders.ts   # Sales Order tools (GI-based)
-│   │   └── inventory.ts      # Inventory tools (REST entity-based)
-│   └── types/
-│       └── acumatica.ts      # TypeScript types for Acumatica entities
+│   │   ├── acumatica.ts      # REST API client: auth, session, GET entity, GET GI
+│   │   └── odata.ts          # OData v3/v4 client: OAuth2, GI + DAC queries
+│   └── tools/
+│       ├── index.ts          # Aggregates and registers all tools
+│       ├── sales-orders.ts   # query_sales_orders, get_sales_order
+│       ├── inventory.ts      # list_inventory_items, get_inventory_item
+│       ├── customers.ts      # query_customers, get_customer
+│       ├── invoices.ts       # query_invoices, get_invoice
+│       ├── shipments.ts      # query_shipments, get_shipment
+│       ├── purchase-orders.ts# query_purchase_orders, get_purchase_order
+│       └── odata.ts          # list_odata_entities, query_odata, list_odata_v4_entities, query_odata_v4
 ├── .env                      # Local secrets (gitignored)
 ├── .env.example              # Template (committed)
 ├── .gitignore
 ├── package.json
-└── tsconfig.json
+├── tsconfig.json
+└── PLAN.md                   # This file
 ```
 
 ### Adding a New Entity (Pattern)
@@ -186,40 +191,77 @@ acu-mcp/
 
 ---
 
-## Tools — Phase 1 (PoC)
+## Implemented Tools
 
-### Sales Orders — via Generic Inquiry
-
-| Tool | Description | Key Params |
-|------|-------------|------------|
-| `query_sales_orders` | Query SO GI with filters — returns list of orders | `dateFrom`, `dateTo`, `customerID`, `status`, `salesperson`, `top` |
-| `get_sales_order` | Get a single SO with line details via REST entity API | `orderType`, `orderNbr` |
-
-> `query_sales_orders` uses the GI for flexible analytics queries.
-> `get_sales_order` uses the entity API for full line-item detail on a specific order.
-
-### Inventory — via REST Entity API
+### Sales Orders
 
 | Tool | Description | Key Params |
 |------|-------------|------------|
-| `list_inventory_items` | List stock items with status/class filter | `itemClass`, `itemStatus`, `top` |
-| `get_inventory_item` | Get a specific item with warehouse quantities | `inventoryID` |
+| `query_sales_orders` | List/filter sales orders with OData; optional line expansion and inventoryID filter | `filter`, `orderby`, `inventoryID`, `includeDetails`, `top`, `skip` |
+| `get_sales_order` | Get a single SO with full line item detail | `orderType`, `orderNbr`, `select` |
+
+### Inventory
+
+| Tool | Description | Key Params |
+|------|-------------|------------|
+| `list_inventory_items` | List stock items with OData filter | `filter`, `top`, `skip` |
+| `get_inventory_item` | Get a specific item with warehouse quantities and attributes | `inventoryID` |
+
+### Customers
+
+| Tool | Description | Key Params |
+|------|-------------|------------|
+| `query_customers` | List/filter customers by status, class, name, etc. | `filter`, `orderby`, `top`, `skip` |
+| `get_customer` | Get a specific customer with full billing/credit detail | `customerID`, `select` |
+
+### Invoices (AR)
+
+| Tool | Description | Key Params |
+|------|-------------|------------|
+| `query_invoices` | List/filter AR invoices; optional inventoryID line filter | `filter`, `orderby`, `inventoryID`, `top`, `skip` |
+| `get_invoice` | Get a single invoice with full line item detail | `type`, `referenceNbr`, `select` |
+
+### Shipments
+
+| Tool | Description | Key Params |
+|------|-------------|------------|
+| `query_shipments` | List/filter shipments by status, customer, date, etc. | `filter`, `orderby`, `top`, `skip` |
+| `get_shipment` | Get a single shipment with full line item detail | `shipmentNbr`, `select` |
+
+### Purchase Orders
+
+| Tool | Description | Key Params |
+|------|-------------|------------|
+| `query_purchase_orders` | List/filter POs by vendor, status, date, etc. | `filter`, `orderby`, `top`, `skip` |
+| `get_purchase_order` | Get a single PO with full line item detail | `orderType`, `orderNbr`, `select` |
+
+### OData v3 — Generic Inquiry Passthrough
+
+| Tool | Description | Key Params |
+|------|-------------|------------|
+| `list_odata_entities` | Discover all accessible Generic Inquiries via OData v3 | — |
+| `query_odata` | Query any GI by name with full OData filtering | `entityName`, `filter`, `select`, `orderby`, `top`, `skip` |
+
+### OData v4 — DAC Passthrough
+
+| Tool | Description | Key Params |
+|------|-------------|------------|
+| `list_odata_v4_entities` | Discover all accessible DAC tables via OData v4 | — |
+| `query_odata_v4` | Query any DAC table (SOOrder, GLTran, BAccount, etc.) | `entityName`, `filter`, `select`, `orderby`, `top`, `skip` |
 
 ---
 
 ## Development Phases
 
-### Phase 1 — PoC
+### Phase 1 — PoC ✅ Complete
 - [x] Acumatica setup: API user `mcp-user` created with all viewer roles
 - [x] Project scaffold: `package.json`, `tsconfig.json`, `.gitignore`, `.env`, `.env.example`
 - [x] Acumatica client (`src/client/acumatica.ts`): login, logout, GET entity, GET GI
-- [x] Sales Order tools: `query_sales_orders` (entity API), `get_sales_order` (entity + $expand)
+- [x] Sales Order tools: `query_sales_orders`, `get_sales_order`
 - [x] Inventory tools: `list_inventory_items`, `get_inventory_item`
 - [x] MCP server wiring (`src/index.ts`) with `McpServer` + stdio transport
-- [x] Build clean, MCP tools/list working
-- [x] `query_sales_orders` confirmed returning live Acumatica data
+- [x] Build clean, MCP tools/list working, all 4 tools confirmed with live data
 - [x] Increase `mcp-user` concurrent API login limit in SM201010
-- [x] All 4 tools confirmed with live data
 - [x] Wire into Claude Desktop / Claude Code
 
 ---
@@ -284,21 +326,19 @@ acu-mcp/
 
 ---
 
-### Phase 2 — Expand Entities & Analytics
+### Phase 2 — Expand Entities & Analytics (in progress)
 
-#### Blocked: Publish MCP Custom Endpoint in Acumatica
-- [ ] Endpoint `MCP 1.0.0` created in SM207090 with `AR-Customers` + `SO-SalesOrder` as
-      Top-Level entities — but no Publish button visible. Check:
-      - Actions / gear menu on the endpoint screen
-      - System > Customization > Publish Customizations (SM204505)
-      Once published, add `ACU_GI_ENDPOINT=MCP` + `ACU_GI_VERSION=1.0.0` to `.env` and build
-      GI-based tools for `AR-Customers` and `SO-SalesOrder`.
+#### Completed
+- [x] Customer tools: `query_customers`, `get_customer`
+- [x] Invoice tools: `query_invoices`, `get_invoice` (with inventoryID line filter)
+- [x] Shipment tools: `query_shipments`, `get_shipment`
+- [x] Purchase Order tools: `query_purchase_orders`, `get_purchase_order`
+- [x] OData v3 GI passthrough: `list_odata_entities`, `query_odata`
+- [x] OData v4 DAC passthrough: `list_odata_v4_entities`, `query_odata_v4`
+- [x] Entity access audit (see table above)
 
 #### Remaining work
-- [ ] AR-Customers GI tool (blocked above)
-- [ ] SO-SalesOrder GI tool (blocked above)
-- [ ] GL account balance tools
-- [ ] Generic GI passthrough tool — query any GI by name + params
+- [ ] GL account balance tools (GLTran accessible via OData v4)
 - [ ] MCP Resources exposing entity field schemas
 - [ ] MCP Prompts for common analytics questions
 - [ ] Pagination handling for large result sets (`$skip` loop or cursor)
@@ -376,12 +416,4 @@ The MCP server config block is the same across all environments — only the con
 
 - [ ] Multi-company or multi-branch filtering needed for analytics?
 - [ ] Any other GIs or entities to expose?
-- [ ] Verified SalesOrder entity field list (from live response): OrderType, OrderNbr, Status, Date, CustomerID, Description, OrderTotal, TaxTotal, ControlTotal, RequestedOn, LastModified, CustomerOrder, ExternalRef, LocationID, WillCall, Hold, CurrencyID — add $select once fields confirmed useful
-
-## Resolved
-
-- [x] GI via `/GI/{name}` URL doesn't work — GIs must be published to an endpoint first (Phase 2)
-- [x] `query_sales_orders` uses SalesOrder entity API instead (works immediately, same OData filtering)
-- [x] API user created with all viewer roles assigned
-- [x] MCP SDK 1.27.1 installed — uses `McpServer.registerTool()` + zod (not legacy `Server` + `setRequestHandler`)
-- [x] Concurrent login limit hit in tests — increase max API logins for `mcp-user` in SM201010
+- [ ] Grant additional roles to `mcp-user` in SM201010 to unlock 403'd GIs (see Entity Access Audit)
