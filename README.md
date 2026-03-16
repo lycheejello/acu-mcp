@@ -51,6 +51,9 @@ ACU_PASSWORD=your_password
 ACU_COMPANY=YourCompanyLoginName
 ACU_ENDPOINT=Default
 ACU_VERSION=25.200.001
+# Required for OData access (see Acumatica Setup below)
+ACU_CLIENT_ID=your_client_id@YourCompanyLoginName
+ACU_CLIENT_SECRET=your_client_secret
 ```
 
 > **Warning:** Use a dedicated service account (e.g. `mcp-user`). Do NOT use your personal Acumatica login.
@@ -69,6 +72,8 @@ claude mcp add --scope user acumatica \
   -e ACU_COMPANY=YourCompanyLoginName \
   -e ACU_ENDPOINT=Default \
   -e ACU_VERSION=25.200.001 \
+  -e ACU_CLIENT_ID=your_client_id@YourCompanyLoginName \
+  -e ACU_CLIENT_SECRET=your_client_secret \
   -- node /absolute/path/to/acu-mcp/dist/index.js
 ```
 
@@ -90,7 +95,9 @@ Edit `~/Library/Application Support/Claude/claude_desktop_config.json`:
         "ACU_PASSWORD": "your_password",
         "ACU_COMPANY": "YourCompanyLoginName",
         "ACU_ENDPOINT": "Default",
-        "ACU_VERSION": "25.200.001"
+        "ACU_VERSION": "25.200.001",
+        "ACU_CLIENT_ID": "your_client_id@YourCompanyLoginName",
+        "ACU_CLIENT_SECRET": "your_client_secret"
       }
     }
   }
@@ -116,6 +123,24 @@ After restarting, ask Claude:
 Claude should call `query_sales_orders` and return live data.
 
 ## Acumatica Setup
+
+### Connected Applications (required for OData)
+
+OData access requires a Connected Application registered in Acumatica. Create one per integration (e.g. one for this MCP server, one for Azure Functions) so credentials can be managed and revoked independently.
+
+In **SM301000** (Connected Applications):
+
+1. Click **+** to add a new application
+2. Set **Client Name** (display name only, e.g. `TuxtonTools MCP` or `TuxtonTools ETL`)
+3. Leave **Client ID** blank to let Acumatica generate one, or set a custom value
+4. Set **Flow** to `Resource Owner Password` — this is the grant type used by the code
+5. Save
+6. On the **Shared Secrets** tab, click **+**, enter a **Description** (e.g. `acu-mcp-prod`), and click **Generate Secret** — copy the secret password immediately, it will not be shown again
+7. Note the **Client ID** and the generated **Shared Secret password** — use these as `ACU_CLIENT_ID` and `ACU_CLIENT_SECRET`
+
+> **Note:** Create separate Connected Applications for each integration. This allows independent credential rotation and audit trails.
+
+### Service Account
 
 In **SM201010** (Users), create a dedicated service account:
 

@@ -220,7 +220,69 @@ acu-mcp/
 - [x] `query_sales_orders` confirmed returning live Acumatica data
 - [x] Increase `mcp-user` concurrent API login limit in SM201010
 - [x] All 4 tools confirmed with live data
-- [ ] Wire into Claude Desktop / Claude Code
+- [x] Wire into Claude Desktop / Claude Code
+
+---
+
+## Entity Access Audit (mcp-user, 2026-03-16)
+
+### OData v3 — Generic Inquiries (8/32 accessible)
+
+| Entity | Access |
+|--------|--------|
+| BI-InventoryItems | ✅ |
+| InvoicedItems | ✅ |
+| SO-Shipment | ✅ |
+| SO-Invoice | ✅ |
+| AR-Customer Locations | ✅ |
+| CR-CampaignSalesOrders | ✅ |
+| DB-CashByPeriod | ✅ |
+| ExportStockitems | ✅ |
+| BI-Customers | ❌ 403 |
+| BI-ARInvoices | ❌ 403 |
+| BI-GLBudgetActual | ❌ 403 |
+| BI-Employees | ❌ 403 |
+| BI-Opportunities | ❌ 403 |
+| BI-Leads | ❌ 403 |
+| BI-Cases | ❌ 403 |
+| BI-OppStages | ❌ 403 |
+| BI-Dates | ❌ 403 |
+| BI-BranchCompany | ❌ 403 |
+| BI-LeadConversion | ❌ 403 |
+| DB-StorageDetails | ❌ 403 |
+| DB-StorageDetailsByItemWarehouseLocation | ❌ 403 |
+| CR-CampaignInvoices | ❌ 403 |
+| CR-BI-CaseResponseTime | ❌ 403 |
+| CR-BI-CaseInitialResponseTime | ❌ 403 |
+| CR-BI-CaseResolutionTime | ❌ 403 |
+| BC-PUSH-AvailabilityStockItem | ❌ 403 |
+| BC-PUSH-AvailabilityTemplates | ❌ 403 |
+| PM-Commitment Details by Vendor | ❌ 403 |
+| PM-Project Summary | ❌ 403 |
+| PM-Revised Contract vs Approved CO | ❌ 403 |
+| Item Sales by Period | ❌ 403 |
+| Shipment Line Tracking | ❌ 403 |
+
+> 403s are permission gaps on `mcp-user`, not missing GIs. Grant roles in SM201010 to unlock.
+
+### OData v4 — DAC tables (spot check, 6/10 accessible)
+
+| Entity | Access |
+|--------|--------|
+| SOOrder | ✅ |
+| BAccount | ✅ |
+| InventoryItem | ✅ |
+| GLTran | ✅ |
+| Customer | ✅ |
+| Vendor | ✅ |
+| ARTran | ❌ 403 |
+| APTran | ❌ 403 |
+| INTran | ❌ 403 |
+| SOLine | ❌ 403 |
+
+> Same pattern — role gaps. Full entity list has 4704 DACs.
+
+---
 
 ### Phase 2 — Expand Entities & Analytics
 
@@ -268,28 +330,45 @@ ACU_TIMEOUT_MS=30000
 
 ---
 
-## Claude Desktop Integration
+## Claude Desktop / Claude Code Integration
 
-Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
+The MCP server config block is the same across all environments — only the config file path and `args` path differ.
 
 ```json
 {
   "mcpServers": {
     "acumatica": {
       "command": "node",
-      "args": ["/Users/huyson/Develop/acu-mcp/dist/index.js"],
+      "args": ["/path/to/acu-mcp/dist/index.js"],
       "env": {
         "ACU_BASE_URL": "https://live.cloudcybercore.com/TuxtonChinaInc",
-        "ACU_USERNAME": "claude-api",
+        "ACU_USERNAME": "mcp-user",
         "ACU_PASSWORD": "...",
         "ACU_COMPANY": "TuxtonTest",
         "ACU_ENDPOINT": "Default",
         "ACU_VERSION": "25.200.001",
+        "ACU_CLIENT_ID": "...",
+        "ACU_CLIENT_SECRET": "...",
+        "ACU_TIMEOUT_MS": "30000"
       }
     }
   }
 }
 ```
+
+### Config file locations
+
+| Environment | Tool | Config file |
+|-------------|------|-------------|
+| macOS | Claude Desktop | `~/Library/Application Support/Claude/claude_desktop_config.json` |
+| Windows | Claude Desktop | `%APPDATA%\Claude\claude_desktop_config.json` |
+| Linux | Claude Desktop | `~/.config/Claude/claude_desktop_config.json` |
+| macOS / Linux / WSL | Claude Code | `~/.claude/settings.json` |
+| Windows | Claude Code | `%USERPROFILE%\.claude\settings.json` |
+
+> For Claude Code, the block goes inside the top-level `"mcpServers"` key alongside any other MCP servers.
+>
+> For WSL: use the Linux path to the built file (e.g. `/home/huyson/develop/acu-mcp/dist/index.js`), not a Windows path.
 
 ---
 
