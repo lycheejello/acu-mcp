@@ -86,4 +86,47 @@ export function registerSalesOrderTools(server: McpServer): void {
       content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
     };
   });
+
+  server.registerTool('release_sales_order', {
+    description:
+      'Release a sales order from hold. If the order has a credit hold, clears that first. ' +
+      'Sets Hold=false to allow shipment creation.',
+    inputSchema: {
+      orderType: z.string().describe("Order type code, e.g. 'SO'"),
+      orderNbr: z.string().describe("Order number, e.g. '000001'"),
+    },
+  }, async ({ orderType, orderNbr }) => {
+    // First, fetch the order to check for CreditHold
+    const current = await client.getEntityByKey(
+      'SalesOrder',
+      [orderType, orderNbr],
+      { '$select': 'OrderNbr,OrderType,Status,Hold,CreditHold' }
+    ) as Record<string, unknown>;
+
+    const creditHoldObj = current['CreditHold'] as Record<string, unknown> | undefined;
+    const hasCreditHold = creditHoldObj?.['value'] === true;
+
+    // If CreditHold is set, clear it first (must be done before clearing Hold)
+    if (hasCreditHold) {
+      await client.putEntity('SalesOrder', {
+        OrderType: { value: orderType },
+        OrderNbr: { value: orderNbr },
+        CreditHold: { value: false },
+      });
+    }
+
+    // Release from hold
+    const result = await client.putEntity('SalesOrder', {
+      OrderType: { value: orderType },
+      OrderNbr: { value: orderNbr },
+      Hold: { value: false },
+    });
+
+    return {
+      content: [{
+        type: 'text',
+        text: `Sales order ${orderType} ${orderNbr} released.${hasCreditHold ? ' (Credit hold also cleared.)' : ''}\n\n${JSON.stringify(result, null, 2)}`,
+      }],
+    };
+  });
 }

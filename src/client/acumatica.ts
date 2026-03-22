@@ -73,6 +73,25 @@ class AcumaticaClient {
     return this.get(path, params);
   }
 
+  // PUT /entity/{endpoint}/{version}/{Entity}
+  async putEntity(entity: string, body: Record<string, unknown>, params?: Record<string, string>): Promise<unknown> {
+    const path = `/entity/${this.config.endpoint}/${this.config.version}/${entity}`;
+    return this.put(path, body, params);
+  }
+
+  // POST action /entity/{endpoint}/{version}/{Entity}/{ActionName}
+  async postAction(entity: string, actionName: string, body: Record<string, unknown>): Promise<unknown> {
+    const path = `/entity/${this.config.endpoint}/${this.config.version}/${entity}/${actionName}`;
+    return this.post(path, body);
+  }
+
+  // DELETE /entity/{endpoint}/{version}/{Entity}/{key}
+  async deleteEntityByKey(entity: string, keys: string[]): Promise<void> {
+    const keyPath = keys.map(k => encodeURIComponent(k)).join('/');
+    const path = `/entity/${this.config.endpoint}/${this.config.version}/${entity}/${keyPath}`;
+    await this.del(path);
+  }
+
   private async get(path: string, params?: Record<string, string>): Promise<unknown> {
     if (!this.cookie) await this.login();
 
@@ -104,6 +123,137 @@ class AcumaticaClient {
     }
 
     return response.json();
+  }
+
+  private async put(path: string, body: Record<string, unknown>, params?: Record<string, string>): Promise<unknown> {
+    if (!this.cookie) await this.login();
+
+    const url = new URL(`${this.config.baseUrl}${path}`);
+    if (params) {
+      for (const [key, value] of Object.entries(params)) {
+        url.searchParams.set(key, value);
+      }
+    }
+
+    const response = await fetch(url.toString(), {
+      method: 'PUT',
+      headers: {
+        Cookie: this.cookie!,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(this.config.timeoutMs),
+    });
+
+    if (response.status === 401) {
+      this.cookie = null;
+      await this.login();
+      return this.put(path, body, params);
+    }
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      throw new Error(`PUT failed (${response.status}) ${path}: ${text}`);
+    }
+
+    return response.json();
+  }
+
+  private async post(path: string, body: Record<string, unknown>): Promise<unknown> {
+    if (!this.cookie) await this.login();
+
+    const response = await fetch(`${this.config.baseUrl}${path}`, {
+      method: 'POST',
+      headers: {
+        Cookie: this.cookie!,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(this.config.timeoutMs),
+    });
+
+    if (response.status === 401) {
+      this.cookie = null;
+      await this.login();
+      return this.post(path, body);
+    }
+
+    // Actions return 202 Accepted with Location header — poll until complete
+    if (response.status === 202) {
+      const location = response.headers.get('Location');
+      if (location) {
+        return this.pollForCompletion(location);
+      }
+    }
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      throw new Error(`POST failed (${response.status}) ${path}: ${text}`);
+    }
+
+    const text = await response.text();
+    return text ? JSON.parse(text) : null;
+  }
+
+  private async del(path: string): Promise<void> {
+    if (!this.cookie) await this.login();
+
+    const response = await fetch(`${this.config.baseUrl}${path}`, {
+      method: 'DELETE',
+      headers: {
+        Cookie: this.cookie!,
+      },
+      signal: AbortSignal.timeout(this.config.timeoutMs),
+    });
+
+    if (response.status === 401) {
+      this.cookie = null;
+      await this.login();
+      return this.del(path);
+    }
+
+    if (!response.ok && response.status !== 204) {
+      const text = await response.text().catch(() => '');
+      throw new Error(`DELETE failed (${response.status}) ${path}: ${text}`);
+    }
+  }
+
+  private async pollForCompletion(location: string, intervalMs = 3000, maxAttempts = 40): Promise<unknown> {
+    // Location may be relative — prepend base URL if needed
+    const url = location.startsWith('http') ? location : `${this.config.baseUrl}${location}`;
+
+    for (let i = 0; i < maxAttempts; i++) {
+      await new Promise(resolve => setTimeout(resolve, intervalMs));
+
+      const response = await fetch(url, {
+        headers: {
+          Cookie: this.cookie!,
+          Accept: 'application/json',
+        },
+        signal: AbortSignal.timeout(this.config.timeoutMs),
+      });
+
+      if (response.status === 202) {
+        // Still processing — continue polling
+        continue;
+      }
+
+      if (response.status === 204) {
+        return null; // Completed, no content
+      }
+
+      if (response.ok) {
+        const text = await response.text();
+        return text ? JSON.parse(text) : null;
+      }
+
+      const text = await response.text().catch(() => '');
+      throw new Error(`Action failed (${response.status}): ${text}`);
+    }
+
+    throw new Error(`Action timed out after ${maxAttempts * intervalMs / 1000}s polling ${url}`);
   }
 
   private extractCookies(response: Response): string {

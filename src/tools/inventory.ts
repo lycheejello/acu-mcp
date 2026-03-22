@@ -53,4 +53,65 @@ export function registerInventoryTools(server: McpServer): void {
       content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
     };
   });
+
+  server.registerTool('create_inventory_receipt', {
+    description:
+      'Create and release an inventory receipt to add stock. Creates the receipt on hold, ' +
+      'then releases it via the ReleaseReceipt action.',
+    inputSchema: {
+      description: z.string().optional().describe('Receipt description'),
+      details: z.array(z.object({
+        inventoryID: z.string().describe('Inventory item ID'),
+        qty: z.number().describe('Quantity to receive'),
+        uom: z.string().optional().describe("Unit of measure (defaults to item's base UOM)"),
+        warehouseID: z.string().describe('Warehouse to receive into'),
+      })).describe('Line items for the receipt'),
+    },
+  }, async ({ description, details }) => {
+    const v = (val: unknown) => ({ value: val });
+
+    // Build detail lines
+    const lines = details.map(d => ({
+      InventoryID: v(d.inventoryID),
+      Qty: v(d.qty),
+      ...(d.uom ? { UOM: v(d.uom) } : {}),
+      WarehouseID: v(d.warehouseID),
+    }));
+
+    // Create the receipt on hold
+    const receiptBody: Record<string, unknown> = {
+      Hold: v(true),
+      Details: lines,
+    };
+    if (description) receiptBody['Description'] = v(description);
+
+    const created = await client.putEntity('InventoryReceipt', receiptBody) as Record<string, unknown>;
+    const refNbrObj = created['ReferenceNbr'] as Record<string, unknown> | undefined;
+    const refNbr = refNbrObj?.['value'] as string;
+
+    // Release hold
+    await client.putEntity('InventoryReceipt', {
+      ReferenceNbr: v(refNbr),
+      Hold: v(false),
+    });
+
+    // Release via action
+    const releaseBody = {
+      entity: {
+        ReferenceNbr: v(refNbr),
+      },
+    };
+
+    await client.postAction('InventoryReceipt', 'ReleaseReceipt', releaseBody);
+
+    // Fetch final state
+    const final = await client.getEntityByKey('InventoryReceipt', [refNbr], { '$expand': 'Details' });
+
+    return {
+      content: [{
+        type: 'text' as const,
+        text: `Inventory receipt ${refNbr} created and released.\n\n${JSON.stringify(final, null, 2)}`,
+      }],
+    };
+  });
 }
