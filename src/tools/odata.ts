@@ -84,13 +84,16 @@ export function registerODataTools(server: McpServer): void {
       'Query any Acumatica DAC table directly via OData v4. ' +
       'Exposes raw DAC entities (e.g. SOOrder, BAccount, InventoryItem, GLTran, APTran, INTran). ' +
       'Use list_odata_v4_entities to discover valid entity names. ' +
-      'Supports OData $filter, $select, $orderby, $top, and $skip.',
+      'Supports OData $filter, $select, $orderby, $top, and $skip. ' +
+      'IMPORTANT: Large tables (e.g. GLTran) will timeout without a filter — always apply a date range or other filter. ' +
+      'Always use $select to limit returned fields.',
     inputSchema: {
       entityName: z.string().describe(
         'DAC entity name, e.g. "SOOrder", "BAccount", "InventoryItem", "GLTran"'
       ),
       filter: z.string().optional().describe(
-        "OData $filter expression, e.g. \"Status eq 'N'\" or \"OrderDate gt '2025-01-01'\""
+        'OData $filter expression. Date fields require datetimeoffset format: "TranDate gt 2026-01-01T00:00:00Z". ' +
+        'String fields use single quotes: "Status eq \'N\'"'
       ),
       select: z.string().optional().describe(
         'Comma-separated DAC field names to return, e.g. "OrderType,OrderNbr,CustomerID,Status"'

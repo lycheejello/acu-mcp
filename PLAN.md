@@ -268,7 +268,7 @@ acu-mcp/
 
 ## Entity Access Audit (mcp-user, 2026-03-16)
 
-### OData v3 — Generic Inquiries (8/32 accessible)
+### OData v3 — Generic Inquiries (10/32 accessible)
 
 | Entity | Access |
 |--------|--------|
@@ -280,8 +280,8 @@ acu-mcp/
 | CR-CampaignSalesOrders | ✅ |
 | DB-CashByPeriod | ✅ |
 | ExportStockitems | ✅ |
-| BI-Customers | ❌ 403 |
-| BI-ARInvoices | ❌ 403 |
+| BI-Customers | ✅ (unlocked with admin) |
+| BI-ARInvoices | ✅ (unlocked with admin) |
 | BI-GLBudgetActual | ❌ 403 |
 | BI-Employees | ❌ 403 |
 | BI-Opportunities | ❌ 403 |
@@ -302,10 +302,11 @@ acu-mcp/
 | PM-Commitment Details by Vendor | ❌ 403 |
 | PM-Project Summary | ❌ 403 |
 | PM-Revised Contract vs Approved CO | ❌ 403 |
-| Item Sales by Period | ❌ 403 |
-| Shipment Line Tracking | ❌ 403 |
+| Item Sales by Period | ❌ 403 (GI web service access not enabled) |
+| Shipment Line Tracking | ❌ 403 (GI web service access not enabled) |
 
-> 403s are permission gaps on `mcp-user`, not missing GIs. Grant roles in SM201010 to unlock.
+> Remaining 403s on `BI-*` etc. are role gaps — grant roles in SM201010 to unlock.
+> `Item Sales by Period` and `Shipment Line Tracking` stay 403 even with admin — likely need "Web Service" checkbox enabled on the GI itself in SM208000.
 
 ### OData v4 — DAC tables (spot check, 6/10 accessible)
 
@@ -317,12 +318,19 @@ acu-mcp/
 | GLTran | ✅ |
 | Customer | ✅ |
 | Vendor | ✅ |
-| ARTran | ❌ 403 |
-| APTran | ❌ 403 |
-| INTran | ❌ 403 |
-| SOLine | ❌ 403 |
+| ARTran | ❌ 403 (persists even with admin — OData v4 may need separate endpoint config) |
+| APTran | ❌ 403 (same) |
+| INTran | ❌ 403 (same) |
+| SOLine | ❌ 403 (same) |
 
-> Same pattern — role gaps. Full entity list has 4704 DACs.
+> OData v4 DAC 403s did **not** clear with admin role — likely requires explicit DAC-level access configuration on the OData v4 endpoint in Acumatica, separate from user roles. Full entity list has 4704 DACs.
+
+---
+
+### OData v4 Query Notes
+
+- **Date filters** must use `datetimeoffset` format: `TranDate gt 2026-01-01T00:00:00Z` (plain date strings return a 400)
+- **GLTran is a large table** — always require a date range or module filter to avoid timeouts; also use `$select` to limit fields
 
 ---
 
@@ -416,4 +424,6 @@ The MCP server config block is the same across all environments — only the con
 
 - [ ] Multi-company or multi-branch filtering needed for analytics?
 - [ ] Any other GIs or entities to expose?
-- [ ] Grant additional roles to `mcp-user` in SM201010 to unlock 403'd GIs (see Entity Access Audit)
+- [ ] **`Item Sales by Period` / `Shipment Line Tracking`**: Enable "Web Service" checkbox on each GI in SM208000 — this is a per-GI setting, unrelated to user roles
+- [ ] **OData v4 DACs (ARTran, APTran, INTran, SOLine)**: Still 403 even with Administrator role after token refresh — likely requires OData v4 endpoint-level or screen-level access configuration in Acumatica; investigate separately
+- [ ] **Remaining `BI-*` GIs**: Grant appropriate roles in SM201010 to unlock

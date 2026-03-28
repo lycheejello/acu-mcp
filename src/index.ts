@@ -20,6 +20,7 @@ async function shutdown() {
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 process.on('SIGPIPE', shutdown);
+process.stdin.on('close', shutdown);
 
 const transport = new StdioServerTransport();
 await server.connect(transport);

@@ -5,7 +5,9 @@
       "Bash(claude mcp:*)",
       "WebSearch",
       "WebFetch(domain:community.acumatica.com)",
-      "WebFetch(domain:www.odata.org)"
+      "WebFetch(domain:www.odata.org)",
+      "mcp__acumatica__query_odata",
+      "mcp__acumatica__query_odata_v4"
     ]
   }
 }
