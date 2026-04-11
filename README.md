@@ -1,4 +1,14 @@
-# acu-mcp
+# acu-mcp (archived — migrated to tuxton-platform)
+
+> **This TypeScript project has been ported to Python and moved into the `tuxton-platform` monorepo as `apps/acu_mcp/`.**
+>
+> New home: `/home/huyson/develop/tuxton-platform/apps/acu_mcp/`
+>
+> The port reuses the shared `packages/tuxton_acumatica/` client (OAuth2 + entity REST + OData v3) so `acu_etl` and `acu_mcp` can evolve together. OData v4 tools were dropped from the initial port because the `/ODataV4/` route is currently 406ing at the IIS layer regardless of client — the underlying helpers still exist in `tuxton_acumatica` and can be re-wired as tools when the server-side issue clears.
+>
+> This directory is kept in place for historical reference but should not receive new work. Any new Acumatica REST integration goes into `apps/acu_mcp/` or `packages/tuxton_acumatica/`.
+
+---
 
 An [MCP (Model Context Protocol)](https://modelcontextprotocol.io) server that connects Claude to Acumatica ERP for read-only analytics queries.
 
